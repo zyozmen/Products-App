@@ -33,8 +33,6 @@ function setup(current = container) {
 }
 
 function fillRow(price = '45000') {
-  fireEvent.change(screen.getByLabelText('Nombre 1'), { target: { value: 'Bolsa 5g' } });
-  fireEvent.change(screen.getByLabelText('SKU 1'), { target: { value: 'SAT-5' } });
   fireEvent.change(screen.getByLabelText('Contenido 1 (GRAMOS)'), { target: { value: '5' } });
   fireEvent.change(screen.getByLabelText('Paquetes 1'), { target: { value: '100' } });
   fireEvent.change(screen.getByLabelText('Precio de venta 1'), { target: { value: price } });
@@ -50,29 +48,32 @@ function saveResponse(rows: PresentationCreateRequest[]): LotResponse {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('HU-03 form and integration', () => {
-  it('sends an automatic SKU for a blank field using the latest name', async () => {
+  it('sends an automatic SKU and uses content as the presentation name', async () => {
     const post = vi.spyOn(supplierService, 'packageContainer').mockImplementation(async (_lot, _container, rows) => saveResponse(rows));
     setup();
     fillRow();
-    fireEvent.change(screen.getByLabelText('SKU 1', { exact: false }), { target: { value: '  ' } });
-    fireEvent.change(screen.getByLabelText('Nombre 1'), { target: { value: 'Bolsa 10g' } });
-    expect(screen.getByPlaceholderText('LOT-01-CONT-01-Bolsa 10g')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Contenido 1 (GRAMOS)'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Precio de venta 1'), { target: { value: '50000' } });
+    expect(screen.queryByLabelText('SKU 1')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Nombre 1')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar y Publicar' }));
     await screen.findByText(/1 presentaciones publicadas/);
-    expect(post.mock.calls[0][2][0].sku).toBe('LOT-01-CONT-01-Bolsa 10g');
+    expect(post.mock.calls[0][2][0]).toEqual(expect.objectContaining({
+      sku: 'LOT-01-CONT-01-10',
+      nombre: '10',
+    }));
   });
 
   it('uses the generated SKU when confirming negative margins', async () => {
     const post = vi.spyOn(supplierService, 'packageContainer').mockImplementation(async (_lot, _container, rows) => saveResponse(rows));
     setup();
     fillRow('20000');
-    fireEvent.change(screen.getByLabelText('SKU 1', { exact: false }), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar y Publicar' }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('LOT-01-CONT-01-Bolsa 5g');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('LOT-01-CONT-01-5');
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar y publicar' }));
     await screen.findByText(/1 presentaciones publicadas/);
     expect(post.mock.calls[0][2][0]).toEqual(expect.objectContaining({
-      sku: 'LOT-01-CONT-01-Bolsa 5g', confirmacionMargenNegativo: true,
+      sku: 'LOT-01-CONT-01-5', confirmacionMargenNegativo: true,
     }));
   });
 
@@ -99,7 +100,7 @@ describe('HU-03 form and integration', () => {
     setup();
     fillRow();
     fireEvent.click(screen.getByRole('button', { name: 'Agregar presentación' }));
-    expect(screen.getByLabelText('Nombre 2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Contenido 2 (GRAMOS)')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar presentación 1' }));
     fireEvent.click(screen.getByRole('button', { name: 'Eliminar presentación 1' }));
     expect(screen.getByRole('button', { name: 'Guardar y Publicar' })).toBeDisabled();
@@ -113,7 +114,7 @@ describe('HU-03 form and integration', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent('El precio de venta ($20000) es menor al costo base de la presentación ($25000)');
     expect(post).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
-    expect(screen.getByLabelText('SKU 1')).toHaveValue('SAT-5');
+    expect(screen.getByLabelText('Contenido 1 (GRAMOS)')).toHaveValue('5');
     fireEvent.click(screen.getByRole('button', { name: 'Guardar y Publicar' }));
     await screen.findByRole('dialog');
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar y publicar' }));
@@ -130,7 +131,8 @@ describe('HU-03 form and integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar y Publicar' }));
     await screen.findByText(/1 presentaciones publicadas/);
     expect(post.mock.calls[0][2]).toEqual([expect.objectContaining({
-      sku: 'SAT-5', contenidoUnidad: '5', unidadesCreadas: 100, precioVenta: '25000', confirmacionMargenNegativo: false,
+      sku: 'LOT-01-CONT-01-5', nombre: '5', contenidoUnidad: '5', unidadesCreadas: 100,
+      precioVenta: '25000', confirmacionMargenNegativo: false,
     })]);
     expect(client.getQueryData(supplierKeys.detail('supplier'))).toEqual(before);
     expect(client.getQueryData<LotResponse>(supplierKeys.lot('lot'))?.estado).toBe('PROCESADO');
@@ -145,7 +147,7 @@ describe('HU-03 form and integration', () => {
     fillRow();
     fireEvent.click(screen.getByRole('button', { name: 'Guardar y Publicar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Verifica el lote antes de repetir');
-    expect(screen.getByLabelText('SKU 1')).toHaveValue('SAT-5');
+    expect(screen.queryByLabelText('SKU 1')).not.toBeInTheDocument();
     expect(post).toHaveBeenCalledTimes(1);
   });
 
@@ -179,7 +181,7 @@ describe('HU-03 form and integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Guardar y Publicar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('El SKU ya existe en marketplace.');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('SKU 1')).toHaveValue('SAT-5');
+    expect(screen.queryByLabelText('SKU 1')).not.toBeInTheDocument();
     expect(post).toHaveBeenCalledTimes(1);
   });
 

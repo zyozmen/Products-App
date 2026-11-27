@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateContainerSubtotalCents, calculateLotTotalCents } from '../../utils/supplierCalculations';
+import { calculateContainerSubtotalCents, calculateLotTotalCents, calculateUnitCost } from '../../utils/supplierCalculations';
 import { containerSchema, lotSchema, paymentSchema, paymentSchemaForBalance, supplierSchema } from '../../schemas/supplier';
 
 describe('supplier form validation', () => {
@@ -18,6 +18,22 @@ describe('supplier form validation', () => {
 });
 
 describe('container validation and lot calculations', () => {
+  it.each([
+    [100, 3, 33.33],
+    [10.01, 2, 5.01],
+    [100, 0.125, 800],
+    [5000000, 1000, 5000],
+    [0.01, 1000, 0],
+  ])('divides container cost %s by capacity %s with cent rounding', (cost, capacity, expected) => {
+    expect(calculateUnitCost(cost, capacity)).toBe(expected);
+  });
+
+  it('rejects invalid division inputs instead of inventing a unit cost', () => {
+    for (const [cost, capacity] of [[100, 0], [100, -1], [NaN, 1], [100, NaN], [Infinity, 1]]) {
+      expect(calculateUnitCost(cost, capacity)).toBeNaN();
+    }
+  });
+
   const containers = [
     { cepaId: 'strain-1', unidadBase: 'gramo', capacidadUnidadesBase: 1000, costoBasePorUnidad: 5000 },
     { cepaId: 'strain-2', unidadBase: 'gramo', capacidadUnidadesBase: 500, costoBasePorUnidad: 6000 },
@@ -25,6 +41,12 @@ describe('container validation and lot calculations', () => {
 
   it('calculates rounded subtotals in cents and totals the rounded values', () => {
     expect(calculateLotTotalCents(containers)).toBe(800_000_000n);
+    expect(calculateContainerSubtotalCents({
+      capacidadUnidadesBase: 3,
+      costoBasePorUnidad: 33.33,
+      modoCosto: 'contenedor',
+      costoContenedor: 100,
+    })).toBe(10_000n);
     expect(calculateContainerSubtotalCents({
       capacidadUnidadesBase: 0.001,
       costoBasePorUnidad: 5,
@@ -58,6 +80,13 @@ describe('container validation and lot calculations', () => {
     expect(lotSchema.safeParse({ contenedores: containers, abonoInicial: 8_000_000 }).success).toBe(true);
     expect(lotSchema.safeParse({ contenedores: containers, abonoInicial: 8_000_000.01 }).success).toBe(false);
     expect(lotSchema.safeParse({ contenedores: containers, abonoInicial: null }).success).toBe(true);
+  });
+
+  it('validates the entered container cost with existing monetary limits', () => {
+    for (const cost of [undefined, NaN, 0, -1, 1.001, 1_000_000_000_000_000]) {
+      expect(containerSchema.safeParse({ ...containers[0], modoCosto: 'contenedor', costoContenedor: cost }).success).toBe(false);
+    }
+    expect(containerSchema.safeParse({ ...containers[0], modoCosto: 'contenedor', costoContenedor: 123.45 }).success).toBe(true);
   });
 });
 

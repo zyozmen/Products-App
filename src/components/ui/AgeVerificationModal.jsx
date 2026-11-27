@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import useTranslation from '../../hooks/useTranslation.js';
+import TramaViva from './TramaViva.tsx';
 import './AgeVerificationModal.css';
 
 function AgeVerificationModal({ navigate, returnTo }) {
@@ -12,6 +13,7 @@ function AgeVerificationModal({ navigate, returnTo }) {
 
     return (
         <div className="age-verification-overlay">
+            <TramaViva exiting={declined} />
             <section
                 className="age-verification-frame"
                 role="alertdialog"

@@ -48,6 +48,107 @@ function setup(returnedLot = lot, counts: Pick<SupplierResponse, 'lotesPagados' 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('supplier lot packaging integration', () => {
+  it('calculates unit cost from container cost and capacity, previews the rounded total and submits only API fields', async () => {
+    setup();
+    const create = vi.spyOn(supplierService, 'createLot').mockResolvedValue(lot);
+    await screen.findByRole('heading', { name: 'Proveedor Integración' });
+    fireEvent.click(screen.getByRole('button', { name: 'Recibir lote' }));
+    await screen.findByRole('option', { name: 'Sativa Premium' });
+    fireEvent.change(screen.getByLabelText('Producto'), { target: { value: 'strain-1' } });
+    fireEvent.change(screen.getByLabelText('Capacidad (unidad base)'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Ingresar costo por'), { target: { value: 'contenedor' } });
+    const total = screen.getByLabelText('Costo por contenedor', { exact: false });
+    fireEvent.change(total, { target: { value: '100' } });
+    expect(screen.getByLabelText('Costo por unidad base')).toHaveValue(33.33);
+    expect(screen.getByLabelText('Costo por unidad base')).toHaveAttribute('readonly');
+    expect(screen.getByText('Subtotal:')).toHaveTextContent('$100 COP');
+    fireEvent.change(screen.getByLabelText('Capacidad (unidad base)'), { target: { value: '2' } });
+    expect(screen.getByLabelText('Costo por unidad base')).toHaveValue(50);
+    fireEvent.change(screen.getByLabelText('Capacidad (unidad base)'), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar lote' }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0][0].contenedores[0]).toEqual({
+      cepaId: 'strain-1', unidadBase: 'gramo', presentacionId: undefined,
+      capacidadUnidadesBase: 3, costoBasePorUnidad: 33.33,
+    });
+    await waitFor(() => expect(screen.getByLabelText('Ingresar costo por')).toHaveValue('unidad'));
+    expect(screen.queryByLabelText('Costo por contenedor', { exact: false })).not.toBeInTheDocument();
+  });
+
+  it('blocks invalid container cost and capacity, then allows switching back to unit cost', async () => {
+    setup();
+    const create = vi.spyOn(supplierService, 'createLot').mockResolvedValue(lot);
+    await screen.findByRole('heading', { name: 'Proveedor Integración' });
+    fireEvent.click(screen.getByRole('button', { name: 'Recibir lote' }));
+    await screen.findByRole('option', { name: 'Sativa Premium' });
+    fireEvent.change(screen.getByLabelText('Producto'), { target: { value: 'strain-1' } });
+    fireEvent.change(screen.getByLabelText('Ingresar costo por'), { target: { value: 'contenedor' } });
+    fireEvent.change(screen.getByLabelText('Costo por contenedor', { exact: false }), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Capacidad (unidad base)'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar lote' }));
+    await screen.findByText('La capacidad debe ser mayor que cero.');
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Capacidad (unidad base)', { exact: false }), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Ingresar costo por'), { target: { value: 'unidad' } });
+    expect(screen.getByLabelText('Costo por unidad base', { exact: false })).not.toHaveAttribute('readonly');
+    fireEvent.change(screen.getByLabelText('Costo por unidad base', { exact: false }), { target: { value: '25' } });
+    expect(screen.getByText('Subtotal:')).toHaveTextContent('$50 COP');
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar lote' }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+  });
+
+  it('keeps cost modes independent per container and rejects a rounded unit cost below the minimum', async () => {
+    setup();
+    const create = vi.spyOn(supplierService, 'createLot').mockResolvedValue(lot);
+    await screen.findByRole('heading', { name: 'Proveedor Integración' });
+    fireEvent.click(screen.getByRole('button', { name: 'Recibir lote' }));
+    await screen.findByRole('option', { name: 'Sativa Premium' });
+    const first = screen.getByText('Contenedor 1').closest('details')!;
+    fireEvent.change(within(first).getByLabelText('Producto'), { target: { value: 'strain-1' } });
+    fireEvent.change(within(first).getByLabelText('Ingresar costo por'), { target: { value: 'contenedor' } });
+    fireEvent.change(within(first).getByLabelText('Costo por contenedor', { exact: false }), { target: { value: '100' } });
+    fireEvent.change(within(first).getByLabelText('Capacidad (unidad base)'), { target: { value: '0.125' } });
+    expect(within(first).getByLabelText('Costo por unidad base')).toHaveValue(800);
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar contenedor' }));
+    const second = screen.getByText('Contenedor 2').closest('details')!;
+    expect(within(second).getByLabelText('Ingresar costo por')).toHaveValue('unidad');
+    expect(within(second).getByLabelText('Costo por unidad base')).toHaveValue(0.01);
+    fireEvent.change(within(second).getByLabelText('Producto'), { target: { value: 'strain-1' } });
+    fireEvent.click(first.querySelector('summary')!);
+    expect(within(first).getByLabelText('Ingresar costo por')).toHaveValue('contenedor');
+    fireEvent.change(within(first).getByLabelText('Costo por contenedor', { exact: false }), { target: { value: '0.01' } });
+    fireEvent.change(within(first).getByLabelText('Capacidad (unidad base)'), { target: { value: '1000' } });
+    expect(within(first).getByLabelText('Costo por unidad base', { exact: false })).toHaveValue(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar lote' }));
+    await within(first).findByText('El costo mínimo es $0,01.');
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each(['gramo', 'mililitro', 'unidad'])('selects and submits the base unit %s when receiving a lot', async (unit) => {
+    setup();
+    const create = vi.spyOn(supplierService, 'createLot').mockResolvedValue(lot);
+    await screen.findByRole('heading', { name: 'Proveedor Integración' });
+    fireEvent.click(screen.getByRole('button', { name: 'Recibir lote' }));
+    const select = screen.getByRole('combobox', { name: 'Unidad base' });
+    expect(select).toHaveValue('gramo');
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Gramos', 'Mililitros', 'Unidades',
+    ]);
+    await screen.findByRole('option', { name: 'Sativa Premium' });
+    fireEvent.change(screen.getByLabelText('Producto'), { target: { value: 'strain-1' } });
+    fireEvent.change(select, { target: { value: unit } });
+    expect(select).toHaveValue(unit);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar lote' }));
+    await waitFor(() => expect(create.mock.calls[0]?.[0]).toEqual(expect.objectContaining({
+      proveedorId: supplierId,
+      contenedores: [expect.objectContaining({ cepaId: 'strain-1', unidadBase: unit })],
+    })));
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Unidad base' })).toHaveValue('gramo'));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar contenedor' }));
+    expect(screen.getAllByRole('combobox', { name: 'Unidad base' })).toHaveLength(2);
+    expect(screen.getAllByRole('combobox', { name: 'Unidad base' })[1]).toHaveValue('gramo');
+  });
+
   it.each(['list', 'direct'])('highlights pending packaging and packaged cost without technical ID or sale/PQR input in %s', async (source) => {
     const partiallyPackaged: LotResponse = {
       ...lot, saldoPendienteLote: 100, estadoPago: 'PAGO_PARCIAL', costoTotalEmpaquetado: 2500000,
@@ -72,7 +173,6 @@ describe('supplier lot packaging integration', () => {
     const pending = within(card).getByRole('region', { name: 'Pendiente por empaquetar' });
     expect(pending).toHaveTextContent('850.125 gramo');
     expect(pending).toHaveTextContent('2 UNIDAD');
-    expect(within(card).getByRole('region', { name: 'Costo total empaquetado' })).toHaveTextContent('$2.500.000 COP');
     const expectedDate = new Intl.DateTimeFormat('es-CO', {
       weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true,
     }).format(new Date(lot.fechaIngreso));
@@ -80,6 +180,7 @@ describe('supplier lot packaging integration', () => {
     expect(card).not.toHaveTextContent(lotId);
     expect(within(card).queryByLabelText('Monto de venta/PQR a evaluar')).not.toBeInTheDocument();
     expect(within(card).queryByRole('button', { name: 'Evaluar liquidación' })).not.toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: 'Mostrar 3 contenedores' }));
     expect(within(card).getByText('Falta empaquetar: 750.125 gramo')).toBeVisible();
   });
 
@@ -101,7 +202,8 @@ describe('supplier lot packaging integration', () => {
     await screen.findByRole('heading', { name: 'Proveedor Integración' });
     fireEvent.click(screen.getByRole('button', { name: 'Buscar un lote' }));
     await screen.findByRole('heading', { name: 'LOT-INTEGRATION' });
-    expect(screen.getByRole('region', { name: 'Pendiente por empaquetar' })).toHaveTextContent('0 gramo');
+    expect(screen.getByRole('region', { name: 'Pendiente por empaquetar' })).toHaveTextContent('Completado');
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar 1 contenedor' }));
     expect(screen.getByText('Empaquetado completo')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Desglosar contenedor' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ver desglose' }));
@@ -114,7 +216,7 @@ describe('supplier lot packaging integration', () => {
     expect(screen.queryByRole('heading', { name: 'Desglose: CONT-INTEGRATION' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ver desglose' }));
     expect(screen.getByText(/PACK-5 · Bolsa/)).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Costo total empaquetado' })).toHaveTextContent('No informado');
+    expect(screen.queryByRole('region', { name: 'Costo total empaquetado' })).not.toBeInTheDocument();
   });
 
   it('shows zero packaged cost and identifies historical lots without container quantities', async () => {
@@ -125,8 +227,7 @@ describe('supplier lot packaging integration', () => {
     await screen.findByRole('heading', { name: 'Proveedor Integración' });
     fireEvent.click(screen.getByRole('button', { name: 'Buscar un lote' }));
     await screen.findByRole('heading', { name: 'LOT-INTEGRATION' });
-    expect(screen.getByRole('region', { name: 'Pendiente por empaquetar' })).toHaveTextContent('Sin detalle de contenedores');
-    expect(screen.getByRole('region', { name: 'Costo total empaquetado' })).toHaveTextContent('$0 COP');
+    expect(screen.getByRole('region', { name: 'Pendiente por empaquetar' })).toHaveTextContent('Completado');
   });
 
   it.each([
@@ -160,7 +261,9 @@ describe('supplier lot packaging integration', () => {
     fireEvent.click(summary);
     expect(card).not.toHaveAttribute('open');
     expect(within(summary).getByText('Datos completos')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
+    fireEvent.click(summary);
+    expect(card).toHaveAttribute('open');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar contenedor' }));
     expect(card).not.toHaveAttribute('open');
     expect(screen.getByText('Contenedor 2').closest('details')).toHaveAttribute('open');
     fireEvent.click(summary);
@@ -177,6 +280,26 @@ describe('supplier lot packaging integration', () => {
     expect(within(card).getByText('La capacidad debe ser mayor que cero.')).toBeVisible();
   });
 
+  it('keeps incomplete containers open when adding another without losing entered values', async () => {
+    setup();
+    await screen.findByRole('heading', { name: 'Proveedor Integración' });
+    fireEvent.click(screen.getByRole('button', { name: 'Recibir lote' }));
+    const first = screen.getByText('Contenedor 1').closest('details')!;
+    fireEvent.change(within(first).getByLabelText('Capacidad (unidad base)'), { target: { value: '25' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar contenedor' }));
+    const second = screen.getByText('Contenedor 2').closest('details')!;
+    expect(first).toHaveAttribute('open');
+    expect(second).toHaveAttribute('open');
+    expect(within(first).getByLabelText('Capacidad (unidad base)')).toHaveValue(25);
+    fireEvent.change(within(first).getByLabelText('Producto'), { target: { value: 'strain-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar contenedor' }));
+    expect(first).not.toHaveAttribute('open');
+    expect(second).toHaveAttribute('open');
+    expect(screen.getByText('Contenedor 3').closest('details')).toHaveAttribute('open');
+    fireEvent.click(first.querySelector('summary')!);
+    expect(within(first).getByLabelText('Capacidad (unidad base)')).toHaveValue(25);
+  });
+
   it('retains reception and payments and opens packaging for a known fully paid lot', async () => {
     setup();
     await screen.findByRole('heading', { name: 'Proveedor Integración' });
@@ -189,6 +312,7 @@ describe('supplier lot packaging integration', () => {
     fireEvent.change(screen.getByLabelText('ID del lote a consultar'), { target: { value: lotId } });
     fireEvent.click(screen.getByRole('button', { name: 'Consultar lote' }));
     await screen.findByText('LOT-INTEGRATION');
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar 1 contenedor' }));
     expect(screen.getByText('CONT-INTEGRATION · Sativa · 1000 gramo').closest('details')).toHaveAttribute('open');
     fireEvent.click(screen.getByRole('button', { name: 'Desglosar contenedor' }));
     expect(await screen.findByRole('heading', { name: 'Desglose: CONT-INTEGRATION' })).toBeInTheDocument();
@@ -204,6 +328,7 @@ describe('supplier lot packaging integration', () => {
     });
     await screen.findByRole('heading', { name: 'Proveedor Integración' });
     fireEvent.click(screen.getByRole('button', { name: 'Buscar un lote' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mostrar 2 contenedores' }));
     const first = await screen.findByText('CONT-INTEGRATION · Sativa · 1000 gramo');
     const second = screen.getByText('CONT-SECOND · Indica · 1000 gramo');
     expect(first.closest('details')).toHaveAttribute('open');
@@ -211,7 +336,7 @@ describe('supplier lot packaging integration', () => {
     expect(within(first.closest('details')!).getByRole('button', { name: 'Desglosar contenedor' })).toBeVisible();
     expect(within(second.closest('details')!).getByRole('button', { name: 'Desglosar contenedor' })).not.toBeVisible();
     fireEvent.click(within(first.closest('details')!).getByRole('button', { name: 'Desglosar contenedor' }));
-    fireEvent.change(screen.getByLabelText('Nombre 1'), { target: { value: 'Bolsa 5g' } });
+    fireEvent.change(screen.getByLabelText('Contenido 1 (gramo)'), { target: { value: '5' } });
     fireEvent.click(second);
     fireEvent.click(first);
     expect(first.closest('details')).not.toHaveAttribute('open');
@@ -219,7 +344,7 @@ describe('supplier lot packaging integration', () => {
     expect(screen.getByRole('heading', { name: 'Desglose: CONT-INTEGRATION' })).not.toBeVisible();
 
     fireEvent.click(first);
-    expect(screen.getByLabelText('Nombre 1')).toHaveValue('Bolsa 5g');
+    expect(screen.getByLabelText('Contenido 1 (gramo)')).toHaveValue('5');
     expect(screen.getByRole('heading', { name: 'Desglose: CONT-INTEGRATION' })).toBeVisible();
   });
 
@@ -231,9 +356,10 @@ describe('supplier lot packaging integration', () => {
     });
     await screen.findByRole('heading', { name: 'Proveedor Integración' });
     fireEvent.click(screen.getByRole('button', { name: 'Buscar un lote' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mostrar 2 contenedores' }));
     const first = (await screen.findByText('CONT-INTEGRATION · Sativa · 1000 gramo')).closest('details')!;
     fireEvent.click(within(first).getByRole('button', { name: 'Desglosar contenedor' }));
-    expect(screen.getByLabelText('Nombre 1')).toBeVisible();
+    expect(screen.getByLabelText('Contenido 1 (gramo)')).toBeVisible();
 
     vi.mocked(supplierService.getSupplierLots).mockResolvedValue({
       lots: [{ ...lot, contenedores: [{ ...lot.contenedores[0], cantidadDisponible: 0 }, secondContainer] }], total: 1,

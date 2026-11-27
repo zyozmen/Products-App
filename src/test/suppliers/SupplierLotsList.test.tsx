@@ -71,6 +71,27 @@ describe('supplier lot listing', () => {
     expect(await screen.findByText('No se encontraron lotes para esta búsqueda.')).toBeInTheDocument();
   });
 
+  it('keeps only the selected lot expanded', async () => {
+    const secondLot = { ...lot, id: 'lot-2', codigoLote: 'LOT-SEGUNDO' };
+    vi.spyOn(supplierService, 'getSupplierLots').mockResolvedValue({ lots: [lot, secondLot], total: 2 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}>
+      <SupplierLotsList supplierId="supplier" renderLot={(item, expanded, toggle) => (
+        <button type="button" aria-expanded={expanded} onClick={toggle}>{item.codigoLote}</button>
+      )} />
+    </QueryClientProvider>);
+
+    const first = await screen.findByRole('button', { name: 'LOT-HISTORICO' });
+    const second = screen.getByRole('button', { name: 'LOT-SEGUNDO' });
+    expect(first).toHaveAttribute('aria-expanded', 'false');
+    expect(second).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(first);
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(second);
+    expect(first).toHaveAttribute('aria-expanded', 'false');
+    expect(second).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('resets filters/page for another supplier and isolates cached results', async () => {
     const get = vi.spyOn(supplierService, 'getSupplierLots').mockResolvedValue({ lots: [lot], total: 21 });
     const { client, rerender } = setup();

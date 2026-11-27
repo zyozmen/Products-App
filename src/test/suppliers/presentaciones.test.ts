@@ -10,23 +10,27 @@ const row = {
 };
 
 describe('HU-03 presentation validation and exact arithmetic', () => {
-  it('generates blank SKUs using lot-container-name and preserves manual SKUs', () => {
+  it('generates blank SKUs and names from content while preserving provided values', () => {
     const schema = createPresentacionesSchema(' LOT-01 ', ' CONT-01 ');
     const result = schema.parse({ presentaciones: [
-      { ...row, sku: '   ', nombre: ' Bolsa 5g ' },
+      { ...row, sku: '   ', nombre: '', contenidoUnidad: '5.125' },
       { ...row, sku: ' MANUAL ', nombre: 'Otro' },
     ] });
-    expect(result.presentaciones.map((item) => item.sku)).toEqual(['LOT-01-CONT-01-Bolsa 5g', 'MANUAL']);
+    expect(result.presentaciones.map((item) => item.sku)).toEqual(['LOT-01-CONT-01-5.125', 'MANUAL']);
+    expect(result.presentaciones[0].nombre).toBe('5.125');
   });
 
   it('validates generated SKU length and duplicates including manual/generated collisions', () => {
     const schema = createPresentacionesSchema('LOT-01', 'CONT-01');
-    expect(schema.safeParse({ presentaciones: [{ ...row, sku: '', nombre: 'n'.repeat(100) }] }).success).toBe(false);
-    expect(schema.safeParse({ presentaciones: [{ ...row, sku: '' }, { ...row, sku: ' ' }] }).success).toBe(false);
+    expect(schema.safeParse({ presentaciones: [{ ...row, sku: '', nombre: '', contenidoUnidad: '9'.repeat(16) }] }).success).toBe(false);
     expect(schema.safeParse({ presentaciones: [
-      { ...row, sku: '' }, { ...row, sku: 'LOT-01-CONT-01-Bolsa 5g' },
+      { ...row, sku: '', nombre: '' },
+      { ...row, sku: ' ', nombre: '' },
     ] }).success).toBe(false);
-    expect(schema.safeParse({ presentaciones: [{ ...row, sku: '', nombre: '' }] }).success).toBe(false);
+    expect(schema.safeParse({ presentaciones: [
+      { ...row, sku: '', nombre: '' }, { ...row, sku: 'LOT-01-CONT-01-5', nombre: '' },
+    ] }).success).toBe(false);
+    expect(schema.safeParse({ presentaciones: [{ ...row, sku: '', nombre: '', contenidoUnidad: '' }] }).success).toBe(false);
   });
 
   it('accepts the contract, trims names, and keeps exact decimal input', () => {

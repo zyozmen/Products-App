@@ -6,57 +6,71 @@
     place-items: center;
     overflow-y: auto;
     padding: 24px;
-    background: #e9d8bd url('/img/age-verification-background.jpg') center / cover no-repeat;
+    isolation: isolate;
+    background: #132718;
     font-family: Arial, Helvetica, sans-serif;
+}
+
+.trama-viva-canvas {
+    position: absolute;
+    z-index: 0;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
 
 .age-verification-frame {
     position: relative;
-    width: min(100%, 464px);
-    transform: translateY(48px);
-    padding: 18px;
-    border: 2px solid rgb(255 255 255 / 85%);
-    border-radius: 30px;
+    z-index: 1;
+    width: min(100%, 500px);
+    transform: translateY(52px);
     text-align: center;
 }
 
 .age-verification-logo {
     position: absolute;
     z-index: 1;
-    top: -104px;
+    top: -128px;
     left: 50%;
-    width: 240px;
+    width: 260px;
     height: auto;
     transform: translateX(-50%);
+    filter: drop-shadow(0 10px 20px rgb(0 0 0 / 35%));
 }
 
 .age-verification-card {
-    min-height: 398px;
+    min-height: 390px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 82px 26px 30px;
-    border-radius: 30px;
-    background: rgb(255 255 255 / 95%);
+    padding: 66px 42px 38px;
+    border: 1px solid rgb(127 96 26 / 70%);
+    border-radius: 28px;
+    background: rgb(10 30 16 / 72%);
+    box-shadow: 0 28px 70px rgb(0 0 0 / 38%);
+    backdrop-filter: blur(9px);
 }
 
 .age-verification-title {
-    max-width: 340px;
+    max-width: 380px;
     margin: 0 0 16px;
-    color: #237d43;
-    font-size: 25px;
+    color: #f5f0df;
+    font-size: 28px;
     font-weight: 700;
     line-height: 1.2;
+    text-wrap: balance;
 }
 
 .age-verification-description {
-    max-width: 320px;
-    margin: 0 0 26px;
-    color: #202820;
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 1.35;
+    max-width: 340px;
+    margin: 0 0 30px;
+    color: #d5dfd5;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.5;
 }
 
 .age-verification-actions {
@@ -74,32 +88,35 @@
     font-size: 18px;
     font-weight: 700;
     cursor: pointer;
-    transition: background-color 150ms ease, color 150ms ease;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease;
 }
 
 .age-verification-button-primary {
-    border: 2px solid #16833b;
-    background: #16833b;
+    border: 2px solid #2f8a43;
+    background: #2f8a43;
     color: #fff;
+    box-shadow: 0 8px 24px rgb(47 138 67 / 22%);
 }
 
 .age-verification-button-primary:hover {
-    border-color: #116b30;
-    background: #116b30;
+    border-color: #3aa652;
+    background: #3aa652;
+    transform: translateY(-1px);
 }
 
 .age-verification-button-secondary {
-    border: 2px solid #5c9b6d;
+    border: 2px solid #7f601a;
     background: transparent;
-    color: #287844;
+    color: #ead9aa;
 }
 
 .age-verification-button-secondary:hover {
-    background: #edf5ee;
+    border-color: #ac8530;
+    background: rgb(127 96 26 / 16%);
 }
 
 .age-verification-button:focus-visible {
-    outline: 3px solid #173f26;
+    outline: 3px solid #ead9aa;
     outline-offset: 3px;
 }
 
@@ -109,18 +126,17 @@
     }
 
     .age-verification-frame {
-        padding: 12px;
-        border-radius: 25px;
+        transform: translateY(38px);
     }
 
     .age-verification-logo {
-        top: -79px;
-        width: 190px;
+        top: -96px;
+        width: 210px;
     }
 
     .age-verification-card {
         min-height: 360px;
-        padding: 74px 18px 22px;
+        padding: 68px 18px 24px;
         border-radius: 23px;
     }
 
@@ -140,7 +156,7 @@
     }
 
     .age-verification-frame {
-        margin-top: 96px;
+        margin-top: 112px;
         transform: none;
     }
 }

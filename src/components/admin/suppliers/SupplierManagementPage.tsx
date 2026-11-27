@@ -25,7 +25,7 @@ import {
   useSupplier,
   useLot,
 } from '../../../hooks/useSupplierQueries';
-import { calculateContainerSubtotalCents, calculateLotTotalCents, centsToAmount } from '../../../utils/supplierCalculations';
+import { calculateContainerSubtotalCents, calculateLotTotalCents, calculateUnitCost, centsToAmount } from '../../../utils/supplierCalculations';
 import { containerUsedCapacity, decimalText, decimalUnits } from '../../../utils/packagingCalculations';
 import { orderDateFormatter } from '../../../utils/displayDate';
 import {
@@ -169,13 +169,20 @@ function SummaryCard({ title, amount, icon, emphasis = 'neutral' }: {
 function LotCard({
   lot,
   supplierPaidOff,
+  containersExpanded,
+  onToggleContainers,
 }: {
   lot: LotResponse;
   supplierPaidOff: boolean;
+  containersExpanded?: boolean;
+  onToggleContainers?: () => void;
 }) {
   const [containerId, setContainerId] = useState<string | null>(null);
+  const [localContainersExpanded, setLocalContainersExpanded] = useState(false);
   const lotSettled = lot.saldoPendienteLote === 0;
   const isCapped = lotSettled || supplierPaidOff;
+  const showContainers = containersExpanded ?? localContainersExpanded;
+  const toggleContainers = onToggleContainers ?? (() => setLocalContainersExpanded((current) => !current));
   const containers = (lot.contenedores ?? []).map((container) => {
     const remaining = decimalUnits(container.capacidadUnidadesBase) - containerUsedCapacity(container);
     return { container, remaining: remaining > 0n ? remaining : 0n };
@@ -184,48 +191,68 @@ function LotCard({
   for (const { container, remaining } of containers) {
     pendingByUnit.set(container.unidadBase, (pendingByUnit.get(container.unidadBase) ?? 0n) + remaining);
   }
+  const hasPendingPackaging = [...pendingByUnit.values()].some((remaining) => remaining > 0n);
 
   return (
     <Card className="hu-overflow-hidden hu-p-5">
-      <div className="hu-flex hu-flex-wrap hu-items-start hu-justify-between hu-gap-3">
-        <div>
-          <div className="hu-mb-2 hu-flex hu-flex-wrap hu-items-center hu-gap-2">
-            <h3 className="hu-m-0 hu-text-base hu-font-bold">{lot.codigoLote}</h3>
-            {lot.estado && <Badge tone="blue">{lot.estado}</Badge>}
-            <Badge tone={lot.estadoPago === 'PAGADO_TOTAL' ? 'green' : lot.estadoPago === 'PAGO_PARCIAL' ? 'orange' : 'neutral'}>{lot.estadoPago.replaceAll('_', ' ')}</Badge>
+      <div className="hu-mb-5 hu-flex hu-flex-wrap hu-items-center hu-gap-2">
+        <h3 className="hu-m-0 hu-text-base hu-font-bold">{lot.codigoLote}</h3>
+        {lot.estado && <Badge tone="blue">{lot.estado}</Badge>}
+        <Badge tone={lot.estadoPago === 'PAGADO_TOTAL' ? 'green' : lot.estadoPago === 'PAGO_PARCIAL' ? 'orange' : 'neutral'}>
+          {lot.estadoPago.replaceAll('_', ' ')}
+        </Badge>
+        <p className="hu-m-0 hu-basis-full hu-text-sm hu-text-slate-500">
+          Recibido {orderDateFormatter.format(new Date(lot.fechaIngreso))}
+        </p>
+      </div>
+      <div className="hu-grid hu-gap-3 sm:hu-grid-cols-2">
+        <div className="hu-flex hu-min-h-20 hu-flex-col hu-items-center hu-justify-center hu-rounded-xl hu-border hu-border-red-200 hu-bg-red-50 hu-p-5 hu-text-center">
+          <p className="hu-m-0 hu-text-sm hu-font-medium hu-text-red-700">Saldo del lote</p>
+          <p className="hu-m-0 hu-mt-3 hu-text-3xl hu-font-bold hu-tracking-tight hu-text-red-800">{formatCop(lot.saldoPendienteLote)}</p>
+        </div>
+        <section
+          aria-label="Pendiente por empaquetar"
+          className={`hu-flex hu-min-h-20 hu-flex-col hu-items-center hu-justify-center hu-rounded-xl hu-border hu-p-5 hu-text-center ${hasPendingPackaging ? 'hu-border-red-200 hu-bg-red-50' : 'hu-border-green-200 hu-bg-green-50'}`}
+        >
+          <h4 className={`hu-m-0 hu-text-sm hu-font-medium ${hasPendingPackaging ? 'hu-text-red-700' : 'hu-text-green-700'}`}>Pendiente por empaquetar</h4>
+          <div>
+          {hasPendingPackaging ? [...pendingByUnit]
+            .filter(([, remaining]) => remaining > 0n)
+            .map(([unit, remaining]) => (
+              <p key={unit} className="hu-mb-0 hu-mt-3 hu-text-3xl hu-font-bold hu-tracking-tight hu-text-red-800">
+                {decimalText(remaining)} <span className="hu-text-base hu-font-medium">{unit}</span>
+              </p>
+            )) : <p className="hu-mb-0 hu-mt-3 hu-text-3xl hu-font-bold hu-tracking-tight hu-text-green-800">Completado</p>}
           </div>
-          <p className="hu-m-0 hu-text-sm hu-text-slate-500">Recibido {orderDateFormatter.format(new Date(lot.fechaIngreso))}</p>
-        </div>
-        <div className="hu-text-right">
-          <p className="hu-m-0 hu-text-sm hu-text-slate-500">Saldo del lote</p>
-          <p className="hu-m-0 hu-text-lg hu-font-bold">{formatCop(lot.saldoPendienteLote)}</p>
-        </div>
-      </div>
-      <div className="hu-mt-5 hu-grid hu-gap-4 md:hu-grid-cols-2">
-        <section aria-label="Pendiente por empaquetar" className="hu-rounded-xl hu-border hu-border-orange-200 hu-bg-orange-50 hu-p-5">
-          <h4 className="hu-m-0 hu-text-sm hu-font-semibold hu-text-orange-900">Falta empaquetar</h4>
-          {pendingByUnit.size ? [...pendingByUnit].map(([unit, remaining]) => (
-            <p key={unit} className="hu-mb-0 hu-mt-2 hu-text-2xl hu-font-bold hu-text-orange-900">
-              {decimalText(remaining)} <span className="hu-text-base hu-font-medium">{unit}</span>
-            </p>
-          )) : <p className="hu-mb-0 hu-mt-2 hu-text-sm hu-text-orange-900">Sin detalle de contenedores</p>}
         </section>
-        <section aria-label="Costo total empaquetado" className="hu-rounded-xl hu-border hu-border-green-200 hu-bg-green-50 hu-p-5">
-          <h4 className="hu-m-0 hu-text-sm hu-font-semibold hu-text-green-900">Costo total empaquetado</h4>
-          <p className="hu-mb-0 hu-mt-2 hu-text-2xl hu-font-bold hu-text-green-900">
-            {lot.costoTotalEmpaquetado !== undefined ? formatCop(lot.costoTotalEmpaquetado) : 'No informado'}
-          </p>
-          <p className="hu-mb-0 hu-mt-2 hu-text-xs hu-text-green-800">El costo de recepción y la deuda no cambian.</p>
-        </section>
-      </div>
-      <div className="hu-my-4 hu-grid hu-gap-3 hu-border-y hu-border-slate-100 hu-py-3 sm:hu-grid-cols-3">
-        <p className="hu-m-0 hu-text-sm"><span className="hu-block hu-text-xs hu-text-slate-500">Costo total</span>{formatCop(lot.costoTotalLote)}</p>
-        <p className="hu-m-0 hu-text-sm"><span className="hu-block hu-text-xs hu-text-slate-500">Abonado</span>{formatCop(lot.montoPagadoLote)}</p>
-        <p className="hu-m-0 hu-text-sm"><span className="hu-block hu-text-xs hu-text-slate-500">Contenedores</span>{lot.contenedores?.length ?? 0}</p>
+        <div className="hu-flex hu-min-h-20 hu-flex-col hu-items-center hu-justify-center hu-rounded-xl hu-border hu-border-blue-200 hu-bg-blue-50 hu-p-5 hu-text-center">
+          <p className="hu-m-0 hu-text-sm hu-font-medium hu-text-blue-700">Costo total</p>
+          <p className="hu-m-0 hu-mt-3 hu-text-3xl hu-font-bold hu-tracking-tight hu-text-blue-900">{formatCop(lot.costoTotalLote)}</p>
+        </div>
+        <div className="hu-flex hu-min-h-20 hu-flex-col hu-items-center hu-justify-center hu-rounded-xl hu-border hu-border-green-200 hu-bg-green-50 hu-p-5 hu-text-center">
+          <p className="hu-m-0 hu-text-sm hu-font-medium hu-text-green-700">Valor abonado</p>
+          <p className="hu-m-0 hu-mt-3 hu-text-3xl hu-font-bold hu-tracking-tight hu-text-green-900">{formatCop(lot.montoPagadoLote)}</p>
+        </div>
+        <button
+          type="button"
+          className="hu-flex hu-min-h-20 hu-cursor-pointer hu-items-center hu-justify-between hu-rounded-xl hu-border hu-border-slate-300 hu-bg-slate-100 hu-px-5 hu-py-4 hu-text-left hu-transition hover:hu-border-green-300 hover:hu-bg-green-50 focus-visible:hu-outline-none focus-visible:hu-ring-2 focus-visible:hu-ring-green-500 sm:hu-col-span-2"
+          aria-label={`${showContainers ? 'Ocultar' : 'Mostrar'} ${lot.contenedores?.length ?? 0} ${(lot.contenedores?.length ?? 0) === 1 ? 'contenedor' : 'contenedores'}`}
+          aria-expanded={showContainers}
+          aria-controls={`lot-containers-${lot.id}`}
+          onClick={toggleContainers}
+        >
+          <span>
+            <span className="hu-block hu-text-sm hu-font-medium hu-text-slate-500">Contenedores</span>
+            <strong className="hu-mt-1 hu-block hu-text-3xl hu-text-slate-900">{lot.contenedores?.length ?? 0}</strong>
+          </span>
+          <span className="hu-text-sm hu-font-semibold hu-text-green-700">
+            {showContainers ? 'Ocultar detalle' : 'Ver detalle'}
+          </span>
+        </button>
       </div>
 
-      {containers.length ? (
-        <div className="hu-mb-4 hu-grid hu-gap-3">
+      {showContainers && (containers.length ? (
+        <div id={`lot-containers-${lot.id}`} className="hu-mb-4 hu-grid hu-gap-3">
           {containers.map(({ container, remaining }, index) => (
             <details open={index === 0} className="hu-rounded-xl hu-border hu-border-slate-200 hu-bg-slate-50 hu-p-4 hu-text-sm" key={container.id}>
               <summary className="hu-cursor-pointer hu-rounded hu-font-medium focus-visible:hu-outline-none focus-visible:hu-ring-2 focus-visible:hu-ring-green-500">
@@ -245,10 +272,10 @@ function LotCard({
           ))}
         </div>
       ) : (
-        <p className="hu-mb-4 hu-rounded-lg hu-bg-slate-50 hu-p-3 hu-text-sm hu-text-slate-600">
+        <p id={`lot-containers-${lot.id}`} className="hu-mb-4 hu-rounded-lg hu-bg-slate-50 hu-p-3 hu-text-sm hu-text-slate-600">
           Lote histórico sin detalle de contenedores.
         </p>
-      )}
+      ))}
 
       {isCapped ? (
         <div className="hu-flex hu-gap-3 hu-rounded-lg hu-border hu-border-green-200 hu-bg-green-50 hu-p-3 hu-text-sm hu-text-green-900" role="status">
@@ -284,6 +311,7 @@ function LotForm({ supplier, onCreated }: { supplier: SupplierResponse; onCreate
         unidadBase: 'gramo',
         presentacionId: '',
         capacidadUnidadesBase: 1,
+        modoCosto: 'unidad',
         costoBasePorUnidad: 0.01,
       }],
       abonoInicial: undefined,
@@ -301,6 +329,14 @@ function LotForm({ supplier, onCreated }: { supplier: SupplierResponse; onCreate
   const totalCents = calculateLotTotalCents(containers);
   const amountPaid = Number(initialPayment) || 0;
   const amountPaidCents = Math.round(amountPaid * 100);
+
+  const updateUnitCost = (index: number) => {
+    const container = form.getValues(`contenedores.${index}`);
+    if (container.modoCosto !== 'contenedor') return;
+    form.setValue(`contenedores.${index}.costoBasePorUnidad`,
+      calculateUnitCost(container.costoContenedor ?? NaN, container.capacidadUnidadesBase),
+      { shouldValidate: true, shouldDirty: true });
+  };
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
@@ -321,6 +357,7 @@ function LotForm({ supplier, onCreated }: { supplier: SupplierResponse; onCreate
           unidadBase: 'gramo',
           presentacionId: '',
           capacidadUnidadesBase: 1,
+          modoCosto: 'unidad',
           costoBasePorUnidad: 0.01,
         }],
         abonoInicial: undefined,
@@ -346,16 +383,26 @@ function LotForm({ supplier, onCreated }: { supplier: SupplierResponse; onCreate
       </div>
       <form className="hu-grid hu-gap-5 hu-p-5" onSubmit={onSubmit} noValidate>
         <div className="hu-grid hu-gap-3">
-          <div className="hu-flex hu-items-center hu-justify-between">
+          <div className="hu-flex hu-flex-col hu-gap-3 sm:hu-flex-row sm:hu-items-center sm:hu-justify-between">
             <h3 className="hu-m-0 hu-text-sm hu-font-bold">Contenedores</h3>
-            <Button type="button" variant="secondary" className="hu-px-3 hu-py-2 hu-text-xs" onClick={() => append({
-              cepaId: '',
-              unidadBase: 'gramo',
-              presentacionId: '',
-              capacidadUnidadesBase: 1,
-              costoBasePorUnidad: 0.01,
-            })}>
-              <Plus size={14} /> Agregar
+            <Button type="button" className="hu-min-h-[48px] hu-w-full hu-shadow-md sm:hu-w-auto" onClick={() => {
+              const current = form.getValues('contenedores');
+              fields.forEach((field, index) => {
+                if (containerSchema.safeParse(current[index]).success) {
+                  const card = containerCards.current.get(field.id);
+                  if (card) card.open = false;
+                }
+              });
+              append({
+                cepaId: '',
+                unidadBase: 'gramo',
+                presentacionId: '',
+                capacidadUnidadesBase: 1,
+                modoCosto: 'unidad',
+                costoBasePorUnidad: 0.01,
+              });
+            }}>
+              <Plus size={20} aria-hidden="true" /> Agregar contenedor
             </Button>
           </div>
           {fields.map((field, index) => (
@@ -381,14 +428,44 @@ function LotForm({ supplier, onCreated }: { supplier: SupplierResponse; onCreate
                 {cepasQuery.isError && <ErrorNotice>No se pudieron cargar los productos: {getApiErrorMessage(cepasQuery.error)}</ErrorNotice>}
                 {!cepasQuery.isPending && !cepasQuery.isError && cepas.length === 0 && <p className="hu-m-0 hu-text-xs hu-text-amber-800">Primero registra un producto en Administración de productos.</p>}
               </Field>
-              <Field label="Unidad base" error={form.formState.errors.contenedores?.[index]?.unidadBase?.message} hint="Ejemplo: gramo">
-                <Input {...form.register(`contenedores.${index}.unidadBase`)} placeholder="gramo" />
+              <Field label="Unidad base" error={form.formState.errors.contenedores?.[index]?.unidadBase?.message}>
+                <Select {...form.register(`contenedores.${index}.unidadBase`)}>
+                  <option value="gramo">Gramos</option>
+                  <option value="mililitro">Mililitros</option>
+                  <option value="unidad">Unidades</option>
+                </Select>
               </Field>
               <Field label="Capacidad (unidad base)" error={form.formState.errors.contenedores?.[index]?.capacidadUnidadesBase?.message}>
-                <Input type="number" min="0.001" step="0.001" {...form.register(`contenedores.${index}.capacidadUnidadesBase`, { valueAsNumber: true })} />
+                <Input type="number" min="0.001" step="0.001" {...form.register(`contenedores.${index}.capacidadUnidadesBase`, {
+                  valueAsNumber: true, onChange: () => updateUnitCost(index),
+                })} />
               </Field>
+              <Field label="Ingresar costo por">
+                <Select {...form.register(`contenedores.${index}.modoCosto`, { onChange: () => {
+                  if (form.getValues(`contenedores.${index}.modoCosto`) === 'contenedor') {
+                    form.setValue(`contenedores.${index}.costoContenedor`,
+                      centsToAmount(calculateContainerSubtotalCents(form.getValues(`contenedores.${index}`))));
+                    updateUnitCost(index);
+                  } else {
+                    form.setValue(`contenedores.${index}.costoContenedor`, undefined);
+                    form.clearErrors(`contenedores.${index}.costoContenedor`);
+                  }
+                } })}>
+                  <option value="unidad">Unidad base</option>
+                  <option value="contenedor">Contenedor</option>
+                </Select>
+              </Field>
+              {containers[index]?.modoCosto === 'contenedor' && (
+                <Field label="Costo por contenedor" error={form.formState.errors.contenedores?.[index]?.costoContenedor?.message}
+                  hint="Este valor es el subtotal del contenedor. El valor unitario se calcula automáticamente.">
+                  <Input type="number" min="0.01" step="0.01" {...form.register(`contenedores.${index}.costoContenedor`, {
+                    valueAsNumber: true, onChange: () => updateUnitCost(index),
+                  })} />
+                </Field>
+              )}
               <Field label="Costo por unidad base" error={form.formState.errors.contenedores?.[index]?.costoBasePorUnidad?.message}>
-                <Input type="number" min="0.01" step="0.01" {...form.register(`contenedores.${index}.costoBasePorUnidad`, { valueAsNumber: true })} />
+                <Input type="number" min="0.01" step="0.01" readOnly={containers[index]?.modoCosto === 'contenedor'}
+                  {...form.register(`contenedores.${index}.costoBasePorUnidad`, { valueAsNumber: true })} />
               </Field>
               <div className="hu-flex hu-items-end hu-justify-between hu-gap-3">
                 <p className="hu-mb-2 hu-text-sm hu-text-slate-600">
@@ -573,7 +650,14 @@ function SupplierDetailPage({ supplierId }: { supplierId: string }) {
           <Badge tone="blue">Recepción y empaquetado separados</Badge>
         </div>
         <SupplierLotsList key={supplier.id} supplierId={supplier.id}
-          renderLot={(lot) => <LotCard lot={lot} supplierPaidOff={isPaidOff} />} />
+          renderLot={(lot, containersExpanded, toggleContainers) => (
+            <LotCard
+              lot={lot}
+              supplierPaidOff={isPaidOff}
+              containersExpanded={containersExpanded}
+              onToggleContainers={toggleContainers}
+            />
+          )} />
         <details className="hu-mt-5">
           <summary className="hu-cursor-pointer hu-text-sm hu-font-semibold">Consulta directa por ID del lote</summary>
         <form className="hu-mb-4 hu-flex hu-flex-wrap hu-items-end hu-gap-3" onSubmit={(event) => {

@@ -53,6 +53,7 @@ export const presentacionesSchema = z.object({
   });
 });
 
+export type PresentacionesFormInput = z.input<ReturnType<typeof createPresentacionesSchema>>;
 export type PresentacionesFormValues = z.infer<typeof presentacionesSchema>;
 
 export function generatePresentationSku(lot: string, container: string, name: string): string {
@@ -61,11 +62,18 @@ export function generatePresentationSku(lot: string, container: string, name: st
 
 export function createPresentacionesSchema(lot: string, container: string) {
   return z.object({
-    presentaciones: z.array(presentacionSchema.extend({ sku: z.string().trim() })),
-  }).transform(({ presentaciones }) => ({
-    presentaciones: presentaciones.map((row) => ({
-      ...row,
-      sku: row.sku || generatePresentationSku(lot, container, row.nombre),
+    presentaciones: z.array(presentacionSchema.extend({
+      sku: z.string().trim().default(''),
+      nombre: z.string().trim().default(''),
     })),
+  }).transform(({ presentaciones }) => ({
+    presentaciones: presentaciones.map((row) => {
+      const nombre = row.nombre || row.contenidoUnidad;
+      return {
+        ...row,
+        nombre,
+        sku: row.sku || generatePresentationSku(lot, container, nombre),
+      };
+    }),
   })).pipe(presentacionesSchema);
 }

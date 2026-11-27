@@ -32,6 +32,12 @@ export const containerSchema = z.object({
   cepaId: z.string().trim().min(1, 'Selecciona un producto.'),
   unidadBase: z.string().trim().min(1, 'Ingresa la unidad base.'),
   presentacionId: z.string().trim().optional().or(z.literal('')),
+  modoCosto: z.enum(['unidad', 'contenedor']).optional(),
+  costoContenedor: z.number({ error: 'Ingresa un costo de contenedor válido.' })
+    .min(0.01, 'El costo mínimo es $0,01.')
+    .refine(belowMaximumAmount, 'El costo admite máximo 15 enteros.')
+    .refine(hasAtMostTwoDecimals, 'Usa máximo 2 decimales.')
+    .optional(),
   capacidadUnidadesBase: z.number({ error: 'Ingresa una capacidad válida.' })
     .positive('La capacidad debe ser mayor que cero.')
     .refine(belowMaximumAmount, 'La capacidad admite máximo 15 enteros.')
@@ -40,6 +46,10 @@ export const containerSchema = z.object({
     .min(0.01, 'El costo mínimo es $0,01.')
     .refine(belowMaximumAmount, 'El costo admite máximo 15 enteros.')
     .refine(hasAtMostTwoDecimals, 'Usa máximo 2 decimales.'),
+}).superRefine((container, context) => {
+  if (container.modoCosto === 'contenedor' && container.costoContenedor === undefined) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['costoContenedor'], message: 'Ingresa el costo del contenedor.' });
+  }
 });
 
 export const lotSchema = z.object({

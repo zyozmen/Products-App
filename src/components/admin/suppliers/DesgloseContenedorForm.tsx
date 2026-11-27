@@ -3,13 +3,18 @@ import { Link } from 'react-router-dom';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import axios from 'axios';
+import { ImagePlus, PackagePlus, Plus, Trash2 } from 'lucide-react';
 import type { ContainerResponse, PresentationCreateRequest } from '../../../Interfaces/supplier';
-import { createPresentacionesSchema, generatePresentationSku, type PresentacionesFormValues } from '../../../schemas/presentaciones';
+import {
+  createPresentacionesSchema,
+  type PresentacionesFormInput,
+  type PresentacionesFormValues,
+} from '../../../schemas/presentaciones';
 import { consumedCapacity, containerUsedCapacity, decimalText, decimalUnits, presentationCostCents } from '../../../utils/packagingCalculations';
 import { presentationPhotoSrc, readPresentationPhoto } from '../../../utils/presentationPhoto';
 import { useDesgloseContenedor } from '../../../hooks/useDesgloseContenedor';
 import { getApiErrorMessage } from '../../../services/supplierService';
-import { Badge, Button, ErrorNotice, Field, Input, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../ui/shadcn';
+import { Badge, Button, ErrorNotice, Field, Input } from '../../ui/shadcn';
 import CapacidadBar from './CapacidadBar';
 import MargenNegativoModal from './MargenNegativoModal';
 
@@ -25,7 +30,7 @@ export default function DesgloseContenedorForm({ loteId, codigoLote, contenedor 
   const lotCode = codigoLote?.trim() || loteId;
   const containerCode = contenedor.codigoContenedor?.trim() || contenedor.id;
   const mutation = useDesgloseContenedor(loteId, contenedor.id);
-  const form = useForm<PresentacionesFormValues>({
+  const form = useForm<PresentacionesFormInput, unknown, PresentacionesFormValues>({
     resolver: zodResolver(createPresentacionesSchema(lotCode, containerCode)),
     defaultValues: { presentaciones: [emptyRow()] },
   });
@@ -106,13 +111,18 @@ export default function DesgloseContenedorForm({ loteId, codigoLote, contenedor 
 
   const photoError = fields.some((_, index) => Boolean(form.formState.errors.presentaciones?.[index]?.fotografia));
   return (
-    <section className="hu-mt-4 hu-grid hu-gap-4 hu-rounded-xl hu-border hu-border-slate-200 hu-p-4" aria-label="Desglose de contenedor">
-      <header>
-        <h3 className="hu-m-0 hu-text-lg hu-font-bold">Desglose: {contenedor.codigoContenedor ?? contenedor.id}</h3>
-        <p className="hu-mb-0 hu-mt-2 hu-text-sm">{contenedor.tipoCepa} · Capacidad total: {contenedor.capacidadUnidadesBase} {contenedor.unidadBase} · Costo base/unidad: ${baseCost} COP</p>
-        <p className="hu-mb-0 hu-mt-2 hu-text-xs hu-text-slate-500">{canAdd
+    <section className="hu-mt-4 hu-grid hu-gap-5 hu-rounded-2xl hu-border hu-border-green-200 hu-bg-green-50/30 hu-p-4 sm:hu-p-5" aria-label="Desglose de contenedor">
+      <header className="hu-flex hu-items-start hu-gap-3">
+        <span className="hu-flex hu-h-11 hu-w-11 hu-shrink-0 hu-items-center hu-justify-center hu-rounded-xl hu-bg-green-100 hu-text-green-800">
+          <PackagePlus size={20} aria-hidden="true" />
+        </span>
+        <div className="hu-min-w-0">
+          <h3 className="hu-m-0 hu-break-words hu-text-lg hu-font-bold">Desglose: {contenedor.codigoContenedor ?? contenedor.id}</h3>
+          <p className="hu-mb-0 hu-mt-1 hu-text-sm hu-text-slate-700">{contenedor.tipoCepa} · {contenedor.capacidadUnidadesBase} {contenedor.unidadBase} · Costo base/unidad: ${baseCost} COP</p>
+          <p className="hu-mb-0 hu-mt-2 hu-text-xs hu-leading-5 hu-text-slate-500">{canAdd
           ? 'Solo se agregan presentaciones nuevas. El stock vendido no libera capacidad. El mínimo sugerido es el costo sin margen, no una política comercial.'
           : 'Empaquetado completo. Puedes consultar las presentaciones existentes; el stock vendido no libera capacidad.'}</p>
+        </div>
       </header>
       <CapacidadBar utilizada={used} capacidad={capacity} unidad={contenedor.unidadBase} />
       {toast && (
@@ -138,74 +148,102 @@ export default function DesgloseContenedorForm({ loteId, codigoLote, contenedor 
       )}
       {!canAdd && !contenedor.presentaciones?.length && <p className="hu-m-0 hu-text-sm hu-text-slate-500">No se informó el detalle de las presentaciones.</p>}
       {canAdd && <form onSubmit={onSubmit} noValidate>
-        <fieldset disabled={locked} className="hu-m-0 hu-min-w-0 hu-border-0 hu-p-0">
-          <div className="hu-overflow-x-auto">
-            <Table aria-label="Nuevas presentaciones">
-              <TableHeader><TableRow>
-                <TableHead>Nombre / SKU</TableHead><TableHead>Contenido / paquetes</TableHead>
-                <TableHead>Precio sugerido / ingresado</TableHead><TableHead>Margen / unidades</TableHead><TableHead>Publicación / imagen</TableHead><TableHead>Acciones</TableHead>
-              </TableRow></TableHeader>
-              <TableBody>{fields.map((field, index) => {
+        <fieldset disabled={locked} className="hu-m-0 hu-grid hu-min-w-0 hu-gap-4 hu-border-0 hu-p-0">
+          <div className="hu-grid hu-gap-4" aria-label="Nuevas presentaciones">
+            {fields.map((field, index) => {
                 const row = rows[index];
                 const cost = presentationCostCents(row?.contenidoUnidad ?? '', baseCost);
                 const price = decimalUnits(row?.precioVenta ?? '', 2);
                 const negative = row?.precioVenta !== '' && price < cost;
                 const errors = form.formState.errors.presentaciones?.[index];
                 return (
-                  <TableRow key={field.id} className={negative ? 'hu-bg-red-50' : ''}>
-                    <TableCell className="hu-min-w-[180px]">
-                      <Field label={`Nombre ${index + 1}`} error={errors?.nombre?.message}><Input {...form.register(`presentaciones.${index}.nombre`)} /></Field>
-                      <Field label={`SKU ${index + 1}`} error={errors?.sku?.message}
-                        hint={`Opcional. Automático: ${generatePresentationSku(lotCode, containerCode, row?.nombre ?? '')}`}>
-                        <Input {...form.register(`presentaciones.${index}.sku`)}
-                          aria-label={`SKU ${index + 1}`}
-                          placeholder={generatePresentationSku(lotCode, containerCode, row?.nombre ?? '')} />
-                      </Field>
-                    </TableCell>
-                    <TableCell className="hu-min-w-[170px]">
-                      <Field label={`Contenido ${index + 1} (${contenedor.unidadBase})`} error={errors?.contenidoUnidad?.message}><Input inputMode="decimal" {...form.register(`presentaciones.${index}.contenidoUnidad`)} /></Field>
-                      <Field label={`Paquetes ${index + 1}`} error={errors?.unidadesCreadas?.message}><Input inputMode="numeric" {...form.register(`presentaciones.${index}.unidadesCreadas`)} /></Field>
-                    </TableCell>
-                    <TableCell className="hu-min-w-[180px]">
-                      <p className="hu-text-xs">Costo base calculado / mínimo sugerido: ${decimalText(cost, 2)}</p>
-                      <Field label={`Precio de venta ${index + 1}`} error={errors?.precioVenta?.message}><Input inputMode="decimal" {...form.register(`presentaciones.${index}.precioVenta`)} /></Field>
-                    </TableCell>
-                    <TableCell>
-                      <p className="hu-whitespace-nowrap hu-text-sm">Margen: ${decimalText(price - cost, 2)} {price > 0n ? `(${Number((price - cost) * 10000n / price) / 100}%)` : ''}</p>
-                      <p className="hu-text-xs">Unidades creadas: {row?.unidadesCreadas || '0'}</p>
-                      {negative && <Badge tone="red">Precio menor al costo</Badge>}
-                    </TableCell>
-                    <TableCell className="hu-min-w-[200px]">
-                      <label className="hu-text-sm"><input type="checkbox" {...form.register(`presentaciones.${index}.activoMarketplace`)} /> Activo en Marketplace</label>
-                      <Field label={`Fotografía ${index + 1}`} error={errors?.fotografia?.message ?? errors?.fotografia?.filepart?.message}>
-                        <Input type="file" accept=".png,.jpg,.jpeg,.webp" onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          if (file) void loadPhoto(file, index);
-                          event.target.value = '';
-                        }} />
-                      </Field>
-                      {row?.fotografia && <>
-                        <img src={presentationPhotoSrc(row.fotografia)} alt={`Vista previa ${index + 1}`} className="hu-h-16 hu-w-16 hu-object-cover" />
-                        <Button type="button" variant="ghost" onClick={() => {
-                          form.setValue(`presentaciones.${index}.fotografia`, undefined);
-                          form.clearErrors(`presentaciones.${index}.fotografia`);
-                        }}>Quitar imagen</Button>
-                      </>}
-                      {!row?.fotografia && errors?.fotografia && <Button type="button" variant="ghost" onClick={() => form.clearErrors(`presentaciones.${index}.fotografia`)}>Omitir imagen</Button>}
-                    </TableCell>
-                    <TableCell><Button type="button" variant="ghost" onClick={() => remove(index)} aria-label={`Eliminar presentación ${index + 1}`}>Eliminar</Button></TableCell>
-                  </TableRow>
+                  <section key={field.id} aria-label={`Presentación ${index + 1}`}
+                    className={`hu-rounded-2xl hu-border hu-bg-white hu-p-4 hu-shadow-sm ${negative ? 'hu-border-red-200' : 'hu-border-slate-200'}`}>
+                    <div className="hu-mb-4 hu-flex hu-items-center hu-justify-between hu-gap-3 hu-border-b hu-border-slate-100 hu-pb-3">
+                      <div>
+                        <p className="hu-m-0 hu-text-sm hu-font-bold hu-text-slate-800">Presentación {index + 1}</p>
+                        <p className="hu-m-0 hu-mt-1 hu-text-xs hu-text-slate-500">Define su contenido, precio e imagen.</p>
+                      </div>
+                      <Button type="button" variant="ghost" className="hu-p-2 hu-text-red-700" onClick={() => remove(index)} aria-label={`Eliminar presentación ${index + 1}`}>
+                        <Trash2 size={17} aria-hidden="true" />
+                      </Button>
+                    </div>
+                    <div className="hu-grid hu-gap-4 lg:hu-grid-cols-2">
+                      <div className="hu-grid hu-content-start hu-gap-3">
+                        <Field
+                          label={`Contenido ${index + 1} (${contenedor.unidadBase})`}
+                          error={errors?.contenidoUnidad?.message}
+                        >
+                          <Input inputMode="decimal" {...form.register(`presentaciones.${index}.contenidoUnidad`)} />
+                        </Field>
+                        <p className="hu--mt-2 hu-text-xs hu-text-slate-500">El contenido será el nombre de la presentación.</p>
+                        <Field label={`Paquetes `} error={errors?.unidadesCreadas?.message}>
+                          <Input inputMode="numeric" {...form.register(`presentaciones.${index}.unidadesCreadas`)} />
+                        </Field>
+                      </div>
+                      <div className="hu-grid hu-content-start hu-gap-3">
+                        <div className="hu-rounded-xl hu-bg-green-50 hu-p-3">
+                          <p className="hu-m-0 hu-text-xs hu-font-medium hu-text-green-800">Costo base calculado / mínimo sugerido</p>
+                          <p className="hu-mb-0 hu-mt-1 hu-text-lg hu-font-bold hu-text-green-900">${decimalText(cost, 2)}</p>
+                        </div>
+                        <Field label={`Precio de venta `} error={errors?.precioVenta?.message}>
+                          <Input inputMode="decimal" {...form.register(`presentaciones.${index}.precioVenta`)} />
+                        </Field>
+                        <div className="hu-flex hu-flex-wrap hu-items-center hu-justify-between hu-gap-2 hu-rounded-xl hu-bg-slate-50 hu-p-3">
+                          <p className="hu-m-0 hu-text-sm hu-font-semibold">
+                            Margen: ${decimalText(price - cost, 2)} {price > 0n ? `(${Number((price - cost) * 10000n / price) / 100}%)` : ''}
+                          </p>
+                          <span className="hu-text-xs hu-text-slate-500">{row?.unidadesCreadas || '0'} unidades</span>
+                        </div>
+                        {negative && <Badge tone="red">Precio menor al costo</Badge>}
+                      </div>
+                    </div>
+                    <div className="hu-mt-4 hu-grid hu-items-start hu-gap-4 hu-border-t hu-border-slate-100 hu-pt-4 sm:hu-grid-cols-[minmax(0,1fr)_auto]">
+                      <div className="hu-grid hu-gap-3">
+                        <label className="hu-inline-flex hu-items-center hu-gap-2 hu-text-sm hu-font-medium hu-text-slate-700">
+                          <input type="checkbox" {...form.register(`presentaciones.${index}.activoMarketplace`)} /> Activo en Marketplace
+                        </label>
+                        <Field label={`Fotografía `} error={errors?.fotografia?.message ?? errors?.fotografia?.filepart?.message}>
+                          <Input type="file" accept=".png,.jpg,.jpeg,.webp" onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) void loadPhoto(file, index);
+                            event.target.value = '';
+                          }} />
+                        </Field>
+                        {!row?.fotografia && errors?.fotografia && <Button type="button" variant="ghost" className="hu-w-fit" onClick={() => form.clearErrors(`presentaciones.${index}.fotografia`)}>Omitir imagen</Button>}
+                      </div>
+                      {row?.fotografia ? (
+                        <div className="hu-flex hu-items-center hu-gap-3">
+                          <img src={presentationPhotoSrc(row.fotografia)} alt={`Vista previa `} className="hu-h-20 hu-w-20 hu-rounded-xl hu-border hu-border-slate-200 hu-object-cover" />
+                          <Button type="button" variant="ghost" className="hu-text-red-700" onClick={() => {
+                            form.setValue(`presentaciones.${index}.fotografia`, undefined);
+                            form.clearErrors(`presentaciones.${index}.fotografia`);
+                          }}>Quitar imagen</Button>
+                        </div>
+                      ) : (
+                        <div className="hu-flex hu-h-20 hu-w-20 hu-items-center hu-justify-center hu-rounded-xl hu-border hu-border-dashed hu-border-slate-300 hu-bg-slate-50 hu-text-slate-400">
+                          <ImagePlus size={24} aria-hidden="true" />
+                        </div>
+                      )}
+                    </div>
+                  </section>
                 );
-              })}</TableBody>
-            </Table>
+              })}
           </div>
           {(form.formState.errors.presentaciones?.message || form.formState.errors.presentaciones?.root?.message) && <ErrorNotice>{form.formState.errors.presentaciones.message ?? form.formState.errors.presentaciones.root?.message}</ErrorNotice>}
-          <div className="hu-mt-4 hu-flex hu-flex-wrap hu-items-center hu-gap-3">
-            <Button type="button" variant="secondary" onClick={() => append(emptyRow())}>Agregar presentación</Button>
-            <span className="hu-text-sm">Total unidades creadas: {rows.reduce((sum, row) => sum + (/^\d+$/.test(row.unidadesCreadas) ? BigInt(row.unidadesCreadas) : 0n), 0n).toString()}</span>
-            <Button type="submit" disabled={exceeded || fields.length === 0 || Boolean(photoError)}>
+          <div className="hu-flex hu-flex-col hu-gap-3 hu-rounded-xl hu-border hu-border-slate-200 hu-bg-white hu-p-4 sm:hu-flex-row sm:hu-items-center sm:hu-justify-between">
+            <div>
+              <p className="hu-m-0 hu-text-sm hu-font-semibold hu-text-slate-800">Total unidades creadas</p>
+              <p className="hu-m-0 hu-mt-1 hu-text-xl hu-font-bold hu-text-green-800">{rows.reduce((sum, row) => sum + (/^\d+$/.test(row.unidadesCreadas) ? BigInt(row.unidadesCreadas) : 0n), 0n).toString()}</p>
+            </div>
+            <div className="hu-flex hu-flex-col hu-gap-2 sm:hu-flex-row">
+              <Button type="button" variant="secondary" className="hu-w-full sm:hu-w-auto" onClick={() => append(emptyRow())}>
+                <Plus size={16} aria-hidden="true" /> Agregar presentación
+              </Button>
+              <Button type="submit" className="hu-w-full sm:hu-w-auto" disabled={exceeded || fields.length === 0 || Boolean(photoError)}>
               {mutation.isPending ? 'Guardando…' : readingPhoto ? 'Leyendo imagen…' : 'Guardar y Publicar'}
-            </Button>
+              </Button>
+            </div>
           </div>
         </fieldset>
       </form>}
