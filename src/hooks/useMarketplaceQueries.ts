@@ -8,6 +8,7 @@ export const marketplaceKeys = {
     [...marketplaceKeys.all, search, page, size, filters] as const,
   detail: (cepaId: string, presentacionId: string) =>
     [...marketplaceKeys.all, 'detail', cepaId, presentacionId] as const,
+  product: (cepaId: string) => ['cepas', 'detail', cepaId] as const,
   cepas: (page: number, size: number) => ['cepas', page, size] as const,
 };
 
@@ -23,6 +24,14 @@ export function useMarketplaceDetail(cepaId: string, presentacionId: string) {
     queryKey: marketplaceKeys.detail(cepaId, presentacionId),
     queryFn: () => marketplaceService.detail(cepaId, presentacionId),
     enabled: Boolean(cepaId && presentacionId),
+  });
+}
+
+export function useCepa(cepaId: string) {
+  return useQuery({
+    queryKey: marketplaceKeys.product(cepaId),
+    queryFn: () => marketplaceService.getCepa(cepaId),
+    enabled: Boolean(cepaId),
   });
 }
 

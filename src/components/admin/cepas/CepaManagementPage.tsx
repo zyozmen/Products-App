@@ -11,54 +11,45 @@ import { useCategories } from '../../../hooks/useApiQueries';
 import type { Cepa } from '../../../Interfaces/marketplace';
 import { marketplaceService } from '../../../services/marketplaceService';
 import { presentationPhotoSrc } from '../../../utils/presentationPhoto';
-import { Button, Card, ErrorNotice, Field, Input } from '../../ui/shadcn';
+import { Button, Card, ErrorNotice, Field, Input, Select } from '../../ui/shadcn';
 
 const HeaderComponentWithNavigation = navigationComponent(HeaderComponent);
 const PAGE_SIZE = 20;
 type CategoryOption = { category_id: string; name: string };
 
-function categoryNumbers(ids: string[]): number[] {
-  const numbers = ids.map(Number);
-  if (numbers.length > 100 || numbers.some((id) => !Number.isSafeInteger(id) || id <= 0)) {
-    throw new Error('Selecciona hasta 100 categorías con IDs numéricos válidos.');
+function categoryNumbers(categoryId: string): number[] {
+  if (!categoryId) return [];
+  const categoryNumber = Number(categoryId);
+  if (!Number.isSafeInteger(categoryNumber) || categoryNumber <= 0) {
+    throw new Error('Selecciona una categoría con un ID numérico válido.');
   }
-  return numbers;
+  return [categoryNumber];
 }
 
 const pillBase = 'hu-box-border hu-inline-flex hu-min-h-10 hu-cursor-pointer hu-items-center hu-justify-center hu-gap-2 hu-rounded-full hu-border-2 hu-border-solid hu-px-5 hu-py-2 hu-text-sm hu-font-bold hu-transition-colors disabled:hu-cursor-not-allowed disabled:hu-opacity-50 focus-visible:hu-outline focus-visible:hu-outline-[3px] focus-visible:hu-outline-offset-2 focus-visible:hu-outline-green-300';
 const pillPrimary = `${pillBase} hu-border-[#16833b] hu-bg-[#16833b] hu-text-white enabled:hover:hu-border-[#116b30] enabled:hover:hu-bg-[#116b30]`;
 const pillOutline = `${pillBase} hu-border-[#5c9b6d] hu-bg-transparent hu-text-white enabled:hover:hu-border-[#16833b] enabled:hover:hu-bg-[#16833b]`;
 
-function CategorySelection({ categories, selected, onChange, disabled, tone = 'light' }: {
+function CategorySelection({ categories, selected, onChange, disabled }: {
   categories: CategoryOption[];
-  selected: string[];
-  onChange: (ids: string[]) => void;
+  selected: string;
+  onChange: (id: string) => void;
   disabled: boolean;
-  tone?: 'light' | 'dark';
 }) {
-  const dark = tone === 'dark';
   return (
-    <fieldset disabled={disabled} className="hu-m-0 hu-min-w-0 hu-border-0 hu-p-0 disabled:hu-opacity-60">
-      <legend className={`hu-mb-2 hu-p-0 hu-text-sm hu-font-semibold ${dark ? 'hu-text-[#dce9d9]' : 'hu-text-slate-700 dark:hu-text-white'}`}>Categorías del producto</legend>
-      <div className="hu-flex hu-flex-wrap hu-gap-2">
-        {categories.map((category) => {
-          const checked = selected.includes(category.category_id);
-          const chip = dark
-            ? (checked ? 'hu-border-green-300 hu-bg-[#16833b] hu-text-white' : 'hu-border-[#5c9b6d] hu-bg-transparent hu-text-[#dce9d9]')
-            : (checked ? 'hu-border-green-700 hu-bg-green-50 hu-text-green-800' : 'hu-border-slate-300 hu-bg-white hu-text-slate-700');
-          return (
-            <label key={category.category_id} className={`hu-inline-flex hu-max-w-full hu-cursor-pointer hu-items-center hu-gap-2 hu-rounded-full hu-border hu-border-solid hu-px-3 hu-py-1.5 hu-text-sm hu-font-medium hu-transition-colors focus-within:hu-outline focus-within:hu-outline-2 focus-within:hu-outline-offset-2 focus-within:hu-outline-green-400 ${chip}`}>
-              <input type="checkbox" className="hu-m-0 hu-h-4 hu-w-4 hu-shrink-0 hu-accent-green-700" checked={checked}
-                disabled={!checked && selected.length >= 100}
-                onChange={() => onChange(checked
-                  ? selected.filter((id) => id !== category.category_id) : [...selected, category.category_id])} />
-              <span className="hu-truncate">{category.name}</span>
-            </label>
-          );
-        })}
-        {categories.length === 0 && <span className={`hu-text-sm ${dark ? 'hu-text-[#dce9d9]' : 'hu-text-slate-600'}`}>No hay categorías disponibles.</span>}
-      </div>
-    </fieldset>
+    <Field label="Categoría del producto">
+      <Select
+        value={selected}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
+      >
+        <option value="">Sin categoría</option>
+        {categories.map((category) => (
+          <option key={category.category_id} value={category.category_id}>{category.name}</option>
+        ))}
+      </Select>
+      {categories.length === 0 && <span className="hu-text-xs hu-font-normal hu-text-slate-500">No hay categorías disponibles.</span>}
+    </Field>
   );
 }
 
@@ -88,13 +79,14 @@ function validatePhoto(file: File): string | null {
 
 function CepaRow({ cepa, onRename, onUpload, categories, categoriesUnavailable }: {
   cepa: Cepa;
-  onRename: (cepa: Cepa, nombre: string, categoryIds: string[]) => Promise<void>;
+  onRename: (cepa: Cepa, nombre: string, categoryId: string, descripcion: string) => Promise<void>;
   onUpload: (cepa: Cepa, photo: File) => Promise<void>;
   categories: CategoryOption[];
   categoriesUnavailable: boolean;
 }) {
   const [nombre, setNombre] = useState(cepa.nombre);
-  const [categoryIds, setCategoryIds] = useState((cepa.categoryIds ?? []).map(String));
+  const [descripcion, setDescripcion] = useState(cepa.description ?? '');
+  const [categoryId, setCategoryId] = useState((cepa.categoryIds ?? []).at(0)?.toString() ?? '');
   const [photo, setPhoto] = useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = useState(0);
   const [error, setError] = useState('');
@@ -102,8 +94,9 @@ function CepaRow({ cepa, onRename, onUpload, categories, categoriesUnavailable }
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setNombre(cepa.nombre);
-    setCategoryIds((cepa.categoryIds ?? []).map(String));
-  }, [cepa.nombre, cepa.version, cepa.categoryIds]);
+    setDescripcion(cepa.description ?? '');
+    setCategoryId((cepa.categoryIds ?? []).at(0)?.toString() ?? '');
+  }, [cepa.nombre, cepa.description, cepa.version, cepa.categoryIds]);
 
   const rename = async (event: FormEvent) => {
     event.preventDefault();
@@ -111,8 +104,9 @@ function CepaRow({ cepa, onRename, onUpload, categories, categoriesUnavailable }
     setNotice('');
     setBusy(true);
     try {
-      await onRename(cepa, nombre.trim(), categoryIds);
+      await onRename(cepa, nombre.trim(), categoryId, descripcion);
       setNombre(nombre.trim());
+      setDescripcion(descripcion.trim());
       setNotice('Producto actualizado.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo renombrar el producto.');
@@ -156,7 +150,19 @@ function CepaRow({ cepa, onRename, onUpload, categories, categoriesUnavailable }
             Nombre del producto
             <Input id={`cepa-name-${cepa.id}`} value={nombre} maxLength={100} required onChange={(event) => setNombre(event.target.value)} />
           </label>
-          <CategorySelection tone="dark" categories={categories} selected={categoryIds} onChange={setCategoryIds} disabled={busy || categoriesUnavailable} />
+          <label htmlFor={`cepa-description-${cepa.id}`} className="hu-grid hu-gap-1.5 hu-text-sm hu-font-semibold hu-text-[#dce9d9]">
+            Descripción del producto
+            <textarea
+              id={`cepa-description-${cepa.id}`}
+              value={descripcion}
+              maxLength={1000}
+              rows={4}
+              placeholder="Describe las características del producto…"
+              className="hu-box-border hu-w-full hu-resize-y hu-rounded-lg hu-border hu-border-slate-300 hu-bg-white hu-px-3 hu-py-2.5 hu-font-sans hu-text-sm hu-text-slate-900 hu-outline-none focus:hu-border-green-600 focus:hu-ring-2 focus:hu-ring-green-100"
+              onChange={(event) => setDescripcion(event.target.value)}
+            />
+          </label>
+          <CategorySelection categories={categories} selected={categoryId} onChange={setCategoryId} disabled={busy || categoriesUnavailable} />
           <button type="submit" className={`${pillPrimary} hu-w-full`} disabled={busy || categoriesUnavailable || !nombre.trim()}>Guardar cambios</button>
         </form>
         <div className="hu-grid hu-gap-2 hu-border-0 hu-border-t hu-border-solid hu-border-[#2f4a38] hu-pt-4">
@@ -183,7 +189,8 @@ export default function CepaManagementPage() {
   const client = useQueryClient();
   const [page, setPage] = useState(0);
   const [nombre, setNombre] = useState('');
-  const [categoryIds, setCategoryIds] = useState<string[]>([]);
+  const [descripcion, setDescripcion] = useState('');
+  const [categoryId, setCategoryId] = useState('');
   const [error, setError] = useState('');
   const categories = useCategories();
   const categoriesUnavailable = categories.isPending || categories.isError;
@@ -198,13 +205,13 @@ export default function CepaManagementPage() {
     ]);
   };
   const create = useMutation({
-    mutationFn: ({ nombre: nextName, categoryIds: ids }: { nombre: string; categoryIds: number[] }) =>
-      marketplaceService.createCepa(nextName, ids),
+    mutationFn: ({ nombre: nextName, categoryIds: ids, descripcion: nextDescription }: { nombre: string; categoryIds: number[]; descripcion: string }) =>
+      marketplaceService.createCepa(nextName, ids, nextDescription),
     onSuccess: invalidateCepas,
   });
   const rename = useMutation({
-    mutationFn: ({ cepa, nombre: nextName, categoryIds: ids }: { cepa: Cepa; nombre: string; categoryIds: number[] }) =>
-      marketplaceService.renameCepa(cepa, nextName, ids),
+    mutationFn: ({ cepa, nombre: nextName, categoryIds: ids, descripcion: nextDescription }: { cepa: Cepa; nombre: string; categoryIds: number[]; descripcion: string }) =>
+      marketplaceService.renameCepa(cepa, nextName, ids, nextDescription),
     onSuccess: invalidateCepas,
   });
   const upload = useMutation({
@@ -216,18 +223,19 @@ export default function CepaManagementPage() {
     event.preventDefault();
     setError('');
     try {
-      await create.mutateAsync({ nombre: nombre.trim(), categoryIds: categoryNumbers(categoryIds) });
+      await create.mutateAsync({ nombre: nombre.trim(), categoryIds: categoryNumbers(categoryId), descripcion });
       setNombre('');
-      setCategoryIds([]);
+      setDescripcion('');
+      setCategoryId('');
       setPage(0);
     } catch (cause) {
       setError(cepaErrorMessage(cause));
     }
   };
 
-  const handleRename = async (cepa: Cepa, nextName: string, ids: string[]) => {
+  const handleRename = async (cepa: Cepa, nextName: string, id: string, nextDescription: string) => {
     try {
-      await rename.mutateAsync({ cepa, nombre: nextName, categoryIds: categoryNumbers(ids) });
+      await rename.mutateAsync({ cepa, nombre: nextName, categoryIds: categoryNumbers(id), descripcion: nextDescription });
     } catch (cause) {
       throw new Error(cepaErrorMessage(cause));
     }
@@ -267,7 +275,20 @@ export default function CepaManagementPage() {
               <Field label="Nuevo producto" htmlFor="new-cepa-name" hint="El nombre normalizado debe ser único.">
                 <Input id="new-cepa-name" value={nombre} maxLength={100} required placeholder="Ej. Tangerine" onChange={(event) => setNombre(event.target.value)} />
               </Field>
-              <CategorySelection categories={categories.data ?? []} selected={categoryIds} onChange={setCategoryIds} disabled={create.isPending || categoriesUnavailable} />
+              <label htmlFor="new-cepa-description" className="hu-grid hu-content-start hu-gap-1.5 hu-text-sm hu-font-medium hu-text-slate-700">
+                <span>Descripción</span>
+                <textarea
+                  id="new-cepa-description"
+                  value={descripcion}
+                  maxLength={1000}
+                  rows={4}
+                  placeholder="Describe las características del producto…"
+                  className="hu-box-border hu-w-full hu-resize-y hu-rounded-lg hu-border hu-border-slate-300 hu-bg-white hu-px-3 hu-py-2.5 hu-font-sans hu-text-sm hu-text-slate-900 hu-outline-none focus:hu-border-green-600 focus:hu-ring-2 focus:hu-ring-green-100"
+                  onChange={(event) => setDescripcion(event.target.value)}
+                />
+                <span className="hu-text-xs hu-font-normal hu-text-slate-500">Esta descripción se mostrará en el Marketplace.</span>
+              </label>
+              <CategorySelection categories={categories.data ?? []} selected={categoryId} onChange={setCategoryId} disabled={create.isPending || categoriesUnavailable} />
               <button type="submit" className={`${pillPrimary} hu-w-full`} disabled={!nombre.trim() || create.isPending || categoriesUnavailable}>Crear producto</button>
               {error && <ErrorNotice>{error}</ErrorNotice>}
             </form>

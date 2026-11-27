@@ -31,6 +31,15 @@ const detail = {
     ],
 };
 
+const productDetail = {
+    id: 'strain-1',
+    nombre: 'Tangerine',
+    description: 'Aroma dulce con notas cítricas.',
+    version: 3,
+    categoryIds: [7],
+    fotografia: null,
+};
+
 function CurrentPath() {
     return <output data-testid="current-path">{useLocation().pathname}</output>;
 }
@@ -53,6 +62,7 @@ beforeEach(() => {
     cartService.clearCart();
     translationService.setLanguage('ES');
     vi.spyOn(marketplaceService, 'detail').mockResolvedValue(detail);
+    vi.spyOn(marketplaceService, 'getCepa').mockResolvedValue(productDetail);
 });
 
 afterEach(() => {
@@ -65,6 +75,7 @@ describe('marketplace product detail', () => {
     it('keeps the original image carousel and cart controls, with selectable presentation radios', async () => {
         renderMarketplace();
         await screen.findByRole('heading', { name: 'Tangerine' });
+        expect(screen.getByText('Aroma dulce con notas cítricas.')).toBeInTheDocument();
 
         const image = screen.getByRole('img', { name: 'Imagen del producto 1' });
         expect(image.closest('[aria-roledescription="carousel"]')).not.toBeNull();

@@ -28,12 +28,12 @@ export function ProductDetailContent({ product, quantity, onQuantityChange, chil
                 <section className="hu-rounded-2xl hu-border hu-border-slate-200 hu-bg-white hu-p-6 sm:hu-p-8">
                     <h1 className="hu-mb-3 hu-mt-0 hu-text-3xl hu-font-bold hu-text-slate-900">{product.name}</h1>
                     <p className="hu-mb-6 hu-mt-0 hu-text-2xl hu-font-bold hu-text-green-700" aria-live="polite">{formatCOP((product.price?.current ?? 0) * selectedQuantity)}</p>
-                    {children}
-                    <CartControllsComponent product={product} quantity={quantity} onQuantityChange={onQuantityChange} />
-                    {product.description && <div className="hu-mt-8 hu-border-t hu-border-slate-200 hu-pt-6">
+                    {product.description && <div className="hu-mb-6">
                         <h2 className="hu-mb-2 hu-mt-0 hu-text-lg hu-font-bold">{t('product_description')}</h2>
                         <p className="hu-m-0 hu-whitespace-pre-line hu-leading-7 hu-text-slate-700">{product.description}</p>
                     </div>}
+                    {children}
+                    <CartControllsComponent product={product} quantity={quantity} onQuantityChange={onQuantityChange} />
                 </section>
             </div>
         </main>

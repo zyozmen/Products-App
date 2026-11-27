@@ -18,6 +18,7 @@ export interface MarketplacePresentation {
 export interface MarketplaceStrain {
   cepaId: string;
   nombre: string;
+  description?: string | null;
   fotografia: MarketplacePhoto | null;
   precioDesde: number;
   presentaciones: MarketplacePresentation[];
@@ -44,6 +45,7 @@ export interface MarketplaceDetail extends MarketplaceStrain {
 export interface Cepa {
   id: string;
   nombre: string;
+  description?: string | null;
   version: number;
   fotografia?: MarketplacePhoto | null;
   categoryIds?: number[];

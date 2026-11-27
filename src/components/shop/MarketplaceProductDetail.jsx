@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { marketplaceKeys, useMarketplaceDetail } from '../../hooks/useMarketplaceQueries.ts';
+import { marketplaceKeys, useCepa, useMarketplaceDetail } from '../../hooks/useMarketplaceQueries.ts';
 import { formatCOP } from '../../Interfaces/ProductInterface.js';
 import { Button } from '../ui/shadcn';
 import { ProductDetailContent } from './ProductDetail/ProductDetails.jsx';
@@ -18,6 +18,7 @@ function MarketplaceProductDetail() {
     const queryClient = useQueryClient();
     const [quantity, setQuantity] = useState(1);
     const { data, isPending, isError, error, refetch } = useMarketplaceDetail(cepaId, presentacionId);
+    const productQuery = useCepa(cepaId);
 
     if (isPending) return <main className="hu-mx-auto hu-max-w-7xl hu-px-4 hu-py-12 hu-text-center" role="status">Cargando producto…</main>;
     if (isError || !data) {
@@ -44,6 +45,7 @@ function MarketplaceProductDetail() {
         cepaId: data.cepaId,
         presentationId: selected.presentacionId,
         name: data.nombre,
+        description: productQuery.data?.description ?? data.description,
         cartName: `${data.nombre} · ${selected.nombre}`,
         presentationName: selected.nombre,
         sku: selected.sku,
@@ -83,7 +85,7 @@ function MarketplaceProductDetail() {
                             />
                             <span className="hu-grid hu-gap-1 hu-text-sm">
                                 <span className="hu-font-semibold hu-text-slate-900">{option.nombre} · {option.contenidoUnidad} {option.unidadBase}</span>
-                                <span className="hu-text-slate-600">{formatCOP(option.precioVenta)} · Stock: {option.stockDisponible} · {option.sku}</span>
+                                <span className="hu-text-slate-600">{formatCOP(option.precioVenta)} · Stock: {option.stockDisponible}</span>
                             </span>
                         </label>
                     ))}

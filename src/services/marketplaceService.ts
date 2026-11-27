@@ -35,16 +35,21 @@ export const marketplaceService = {
     return data;
   },
 
-  async createCepa(nombre: string, categoryIds: number[] = []): Promise<Cepa> {
-    const { data } = await axios.post<Cepa>(endpoint('/products'), { nombre, categoryIds });
+  async createCepa(nombre: string, categoryIds: number[] = [], description = ''): Promise<Cepa> {
+    const { data } = await axios.post<Cepa>(endpoint('/products'), {
+      nombre,
+      categoryIds,
+      description: description.trim() || null,
+    });
     return data;
   },
 
-  async renameCepa(cepa: Cepa, nombre: string, categoryIds?: number[]): Promise<Cepa> {
+  async renameCepa(cepa: Cepa, nombre: string, categoryIds?: number[], description?: string): Promise<Cepa> {
     const { data } = await axios.put<Cepa>(endpoint(`/products/${encodeURIComponent(cepa.id)}`), {
       nombre,
       version: cepa.version,
       ...(categoryIds === undefined ? {} : { categoryIds }),
+      ...(description === undefined ? {} : { description: description.trim() || null }),
     });
     return data;
   },

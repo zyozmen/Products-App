@@ -11,7 +11,7 @@ vi.mock('../components/dashboard/FooterComponent.jsx', () => ({ default: () => n
 vi.mock('../components/admin/AdminNav.jsx', () => ({ default: () => null }));
 vi.mock('../components/navigation/NavigationComponent.jsx', () => ({ default: (Component) => Component }));
 
-const cepa = { id: 'strain', nombre: 'Tangerine', version: 3, categoryIds: [7], fotografia: null };
+const cepa = { id: 'strain', nombre: 'Tangerine', description: 'Aroma cítrico.', version: 3, categoryIds: [7], fotografia: null };
 
 function renderAdmin() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -35,21 +35,22 @@ describe('strain category administration', () => {
         renderAdmin();
         await screen.findByLabelText('Nombre del producto');
         fireEvent.change(screen.getByLabelText(/Nuevo producto/), { target: { value: 'Nueva' } });
-        const createCategories = screen.getAllByRole('group', { name: 'Categorías del producto' })[0];
-        fireEvent.click(within(createCategories).getByLabelText('Categoria B'));
+        fireEvent.change(screen.getAllByLabelText(/^Descripción/)[0], { target: { value: 'Descripción de la nueva variedad.' } });
+        const createCategories = screen.getAllByLabelText('Categoría del producto')[0];
+        fireEvent.change(createCategories, { target: { value: '8' } });
         fireEvent.click(screen.getByRole('button', { name: 'Crear producto' }));
-        await waitFor(() => expect(marketplaceService.createCepa).toHaveBeenCalledWith('Nueva', [8]));
+        await waitFor(() => expect(marketplaceService.createCepa).toHaveBeenCalledWith('Nueva', [8], 'Descripción de la nueva variedad.'));
     });
 
     it('saves category changes with the existing ID/version and invalidates the catalog', async () => {
         const invalidate = renderAdmin();
         await screen.findByLabelText('Nombre del producto');
-        const editCategories = screen.getAllByRole('group', { name: 'Categorías del producto' })[1];
-        expect(within(editCategories).getByLabelText('Categoria A')).toBeChecked();
-        fireEvent.click(within(editCategories).getByLabelText('Categoria A'));
-        fireEvent.click(within(editCategories).getByLabelText('Categoria B'));
+        const editCategories = screen.getAllByLabelText('Categoría del producto')[1];
+        expect(editCategories).toHaveValue('7');
+        fireEvent.change(editCategories, { target: { value: '8' } });
+        fireEvent.change(screen.getByLabelText('Descripción del producto'), { target: { value: 'Nueva descripción.' } });
         fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-        await waitFor(() => expect(marketplaceService.renameCepa).toHaveBeenCalledWith(cepa, 'Tangerine', [8]));
+        await waitFor(() => expect(marketplaceService.renameCepa).toHaveBeenCalledWith(cepa, 'Tangerine', [8], 'Nueva descripción.'));
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cepas'] });
         expect(invalidate).toHaveBeenCalledWith({ queryKey: ['marketplace'] });
         expect(await screen.findByText('Producto actualizado.')).toBeInTheDocument();
@@ -58,10 +59,10 @@ describe('strain category administration', () => {
     it('sends an explicit empty list when removing all assignments', async () => {
         renderAdmin();
         await screen.findByLabelText('Nombre del producto');
-        const editCategories = screen.getAllByRole('group', { name: 'Categorías del producto' })[1];
-        fireEvent.click(within(editCategories).getByLabelText('Categoria A'));
+        const editCategories = screen.getAllByLabelText('Categoría del producto')[1];
+        fireEvent.change(editCategories, { target: { value: '' } });
         fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-        await waitFor(() => expect(marketplaceService.renameCepa).toHaveBeenCalledWith(cepa, 'Tangerine', []));
+        await waitFor(() => expect(marketplaceService.renameCepa).toHaveBeenCalledWith(cepa, 'Tangerine', [], 'Aroma cítrico.'));
     });
 
     it('reports category loading failure and prevents accidental assignment changes', async () => {
@@ -77,9 +78,9 @@ describe('strain category administration', () => {
         renderAdmin();
         await screen.findByLabelText('Nombre del producto');
         fireEvent.change(screen.getByLabelText(/Nuevo producto/), { target: { value: 'Nueva' } });
-        fireEvent.click(screen.getAllByLabelText('ID fuera de rango')[0]);
+        fireEvent.change(screen.getAllByLabelText('Categoría del producto')[0], { target: { value: '9007199254740993' } });
         fireEvent.click(screen.getByRole('button', { name: 'Crear producto' }));
-        expect(await screen.findByText(/IDs numéricos válidos/)).toBeInTheDocument();
+        expect(await screen.findByText(/ID numérico válido/)).toBeInTheDocument();
         expect(marketplaceService.createCepa).not.toHaveBeenCalled();
     });
 });

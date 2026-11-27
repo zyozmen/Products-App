@@ -37,11 +37,13 @@ describe('marketplaceService', () => {
     const cepa = { id: 'strain', nombre: 'Anterior', version: 3, categoryIds: [7] };
     const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: cepa });
     const put = vi.spyOn(axios, 'put').mockResolvedValue({ data: cepa });
-    await marketplaceService.createCepa('Tangerine', [7, 8]);
-    expect(post).toHaveBeenCalledWith(expect.stringMatching(/\/api\/products$/), { nombre: 'Tangerine', categoryIds: [7, 8] });
-    await marketplaceService.renameCepa(cepa, 'Nueva', []);
+    await marketplaceService.createCepa('Tangerine', [7, 8], ' Descripción del producto ');
+    expect(post).toHaveBeenCalledWith(expect.stringMatching(/\/api\/products$/), {
+      nombre: 'Tangerine', categoryIds: [7, 8], description: 'Descripción del producto',
+    });
+    await marketplaceService.renameCepa(cepa, 'Nueva', [], 'Nueva descripción');
     expect(put).toHaveBeenCalledWith(expect.stringMatching(/\/api\/products\/strain$/), {
-      nombre: 'Nueva', version: 3, categoryIds: [],
+      nombre: 'Nueva', version: 3, categoryIds: [], description: 'Nueva descripción',
     });
     await marketplaceService.renameCepa(cepa, 'Solo nombre');
     expect(put).toHaveBeenLastCalledWith(expect.stringMatching(/\/api\/products\/strain$/), {
